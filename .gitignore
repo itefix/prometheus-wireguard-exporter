@@ -1,20 +1,10 @@
-# State files
-state
-*.state
-
-# Logs
-*.log
-
-# Temporary files
-*.tmp
-*~
-
-# IDE files
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS files
 .DS_Store
-Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+.claude/
+*.log
+.env
+/coverage.out
+/prometheus-wireguard-exporter

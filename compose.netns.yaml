@@ -1,0 +1,17 @@
+# WireGuard in another container, read directly from its network namespace.
+# No Docker socket is needed.
+services:
+  wireguard-exporter:
+    image: ghcr.io/itefix/prometheus-wireguard-exporter:latest
+    build: .
+    container_name: wireguard-exporter
+    network_mode: "container:${WIREGUARD_CONTAINER:?Set WIREGUARD_CONTAINER to the target container name}"
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    read_only: true
+    environment:
+      LISTEN_PORT: ${LISTEN_PORT:-9586}
+      WIREGUARD_INTERFACE: ${WIREGUARD_INTERFACE:-}
+    restart: unless-stopped

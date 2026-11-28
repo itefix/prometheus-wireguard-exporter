@@ -1,0 +1,17 @@
+# WireGuard in another container (e.g. wg-easy), queried through the Docker socket.
+services:
+  wireguard-exporter:
+    image: ghcr.io/itefix/prometheus-wireguard-exporter:latest
+    build: .
+    container_name: wireguard-exporter
+    ports:
+      - "${LISTEN_PORT:-9586}:9586"
+    cap_drop:
+      - ALL
+    read_only: true
+    environment:
+      WIREGUARD_DOCKER_CONTAINER: ${WIREGUARD_DOCKER_CONTAINER:?Set WIREGUARD_DOCKER_CONTAINER to the target container name}
+      WIREGUARD_INTERFACE: ${WIREGUARD_INTERFACE:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped

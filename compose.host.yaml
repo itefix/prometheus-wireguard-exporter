@@ -1,0 +1,17 @@
+# WireGuard interfaces on the Docker host.
+services:
+  wireguard-exporter:
+    image: ghcr.io/itefix/prometheus-wireguard-exporter:latest
+    build: .
+    container_name: wireguard-exporter
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    read_only: true
+    environment:
+      LISTEN_ADDRESS: ${LISTEN_ADDRESS:-0.0.0.0}
+      LISTEN_PORT: ${LISTEN_PORT:-9586}
+      WIREGUARD_INTERFACE: ${WIREGUARD_INTERFACE:-}
+    restart: unless-stopped

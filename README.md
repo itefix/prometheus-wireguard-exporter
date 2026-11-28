@@ -1,439 +1,237 @@
-![Wireguard Grafana Dashboard](grafana-dashboard-wireguard.png)
+![Grafana dashboard](grafana-dashboard-wireguard.png)
 
-# WireGuard Prometheus Exporter
+# Prometheus WireGuard Exporter
 
-A lightweight, bash-based Prometheus exporter for WireGuard VPN statistics. This exporter uses only bash and socat to provide comprehensive WireGuard metrics for monitoring with Prometheus and Grafana.
+[![CI](https://github.com/itefix/prometheus-wireguard-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/itefix/prometheus-wireguard-exporter/actions/workflows/ci.yml)
+
+A lightweight Prometheus exporter for WireGuard interface and peer statistics, written in Go. The supported way to run the exporter is as a Docker container. It monitors WireGuard on the Docker host or inside another container, such as [wg-easy](https://github.com/wg-easy/wg-easy).
 
 ## Features
 
-- **Pure Bash Implementation**: No external dependencies except `socat` and `wireguard-tools`
-- **Comprehensive Metrics**: Exports WireGuard statistics including:
-  - Interface status and configuration
-  - Per-peer connection status
-  - Latest handshake timestamps
-  - Data transfer statistics (bytes sent/received)
-  - Peer endpoint information
-  - Persistent keepalive settings
-  - Allowed IP ranges count
-- **Multi-Interface Support**: Monitor all WireGuard interfaces or specific ones
-- **Docker Container Support**: Monitor WireGuard running in Docker containers
-- **HTTP Server**: Built-in HTTP server using socat for serving metrics
-- **Systemd Integration**: Ready-to-use systemd service file
-- **Security**: Runs with minimal privileges using Linux capabilities
-- **Auto-Discovery**: Automatically detects all WireGuard interfaces
+- Interface status, listen port and peer count
+- Per-peer connection status, latest handshake, transferred bytes, keepalive interval and allowed IP count
+- Monitors all WireGuard interfaces or a selected one
+- Three deployment modes: host, container through the Docker socket, container through its network namespace
+- Small Alpine-based image with a single static binary and `wg`
+- Includes an example Prometheus configuration and a Grafana dashboard
 
-## Quick Start
+## Requirements
 
-### Prerequisites
+- Docker Engine on a Linux host
+- WireGuard running on that host or in a container on it
+- For container monitoring through the Docker socket, the `wg` command in the target container
 
-- WireGuard installed and configured
-- `wireguard-tools` package installed
-- `socat` package installed
-- Prometheus server for scraping metrics
-- Grafana (optional, for visualization)
-- Root access or CAP_NET_ADMIN capability
+## Published image
 
-### Basic Installation
-
-1. Clone the repository:
-```bash
-git clone https://github.com/itefixnet/prometheus-wireguard-exporter.git
-cd prometheus-wireguard-exporter
-```
-
-2. Make scripts executable:
-```bash
-chmod +x *.sh
-```
-
-3. Test the exporter:
-```bash
-sudo ./wireguard-exporter.sh test
-```
-
-4. Start the HTTP server:
-```bash
-sudo ./http-server.sh start
-```
-
-5. Access metrics at `http://localhost:9586/metrics`
-
-### System Installation
-
-For production deployment, install as a system service:
+Tagged releases are built by GitHub Actions and published to the GitHub Container Registry for `linux/amd64` and `linux/arm64`:
 
 ```bash
-# Create user and directories
-sudo useradd -r -s /bin/false wireguard-exporter
-sudo mkdir -p /opt/wireguard-exporter
-
-# Copy files
-sudo cp *.sh /opt/wireguard-exporter/
-sudo cp config.sh /opt/wireguard-exporter/
-sudo cp wireguard-exporter.conf /opt/wireguard-exporter/
-sudo cp wireguard-exporter.service /etc/systemd/system/
-
-# Set permissions
-sudo chown -R wireguard-exporter:wireguard-exporter /opt/wireguard-exporter
-sudo chmod +x /opt/wireguard-exporter/*.sh
-
-# Optional: required when using Docker container mode
-sudo usermod -aG docker wireguard-exporter
-
-# Enable and start service
-sudo systemctl daemon-reload
-sudo systemctl enable wireguard-exporter
-sudo systemctl start wireguard-exporter
-
-# Check status
-sudo systemctl status wireguard-exporter
+docker pull ghcr.io/itefix/prometheus-wireguard-exporter:latest
 ```
+
+To build the image from the repository instead:
+
+```bash
+docker build -t ghcr.io/itefix/prometheus-wireguard-exporter:latest .
+```
+
+## Run
+
+Choose the mode that matches where WireGuard runs. Each mode has a `docker run` command and a Compose file. To build from source with Compose, add `--build`.
+
+| WireGuard runs | Mode | Compose file | Access needed |
+|---|---|---|---|
+| On the Docker host | Host | [compose.host.yaml](compose.host.yaml) | Host network, `NET_ADMIN` |
+| In a container | Docker socket | [compose.container.yaml](compose.container.yaml) | Docker socket |
+| In a container | Network namespace | [compose.netns.yaml](compose.netns.yaml) | Target network namespace, `NET_ADMIN` |
+
+### WireGuard on the Docker host
+
+```bash
+docker run -d \
+  --name wireguard-exporter \
+  --restart unless-stopped \
+  --network host \
+  --cap-drop ALL --cap-add NET_ADMIN \
+  --read-only \
+  ghcr.io/itefix/prometheus-wireguard-exporter:latest
+```
+
+or:
+
+```bash
+docker compose -f compose.host.yaml up -d
+```
+
+With the host network, the exporter listens on every host address. Set `LISTEN_ADDRESS` to restrict it, for example to the address Prometheus connects to.
+
+### WireGuard in a container, through the Docker socket
+
+The exporter runs `wg` in the target container through the Docker Engine API. Replace `wg-easy` with your container name:
+
+```bash
+docker run -d \
+  --name wireguard-exporter \
+  --restart unless-stopped \
+  -p 9586:9586 \
+  --cap-drop ALL \
+  --read-only \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e WIREGUARD_DOCKER_CONTAINER=wg-easy \
+  ghcr.io/itefix/prometheus-wireguard-exporter:latest
+```
+
+or:
+
+```bash
+WIREGUARD_DOCKER_CONTAINER=wg-easy docker compose -f compose.container.yaml up -d
+```
+
+> **Security:** Access to the Docker socket is effectively root access to the host. Mounting it read-only does not restrict Docker API operations. Only run a trusted exporter image, or use the network namespace mode.
+
+### WireGuard in a container, through its network namespace
+
+The exporter joins the network namespace of the target container and reads the interfaces with its own `wg`. It does not need the Docker socket.
+
+```bash
+WIREGUARD_CONTAINER=wg-easy docker compose -f compose.netns.yaml up -d
+```
+
+The exporter shares the network of the target container, so it cannot publish ports itself:
+
+- Prometheus on the same Docker network scrapes `wg-easy:9586`.
+- To reach the exporter from elsewhere, publish port `9586` on the **target** container.
+
+> **Restarts and updates:** The exporter stays attached to the network namespace it started in. After the target container restarts, the exporter reports no interfaces. After the target is recreated, for example by an update, it can keep reporting old data. `/health` returns `200 OK` in both cases. Recreate the exporter after either event:
+>
+> ```bash
+> WIREGUARD_CONTAINER=wg-easy docker compose -f compose.netns.yaml up -d --force-recreate
+> ```
+>
+> If the target is restarted or updated automatically, use the Docker socket mode, which follows the container by name.
+
+### Check the exporter
+
+```bash
+docker logs wireguard-exporter
+curl http://localhost:9586/metrics
+```
+
+In network namespace mode without a published port, use `docker exec wireguard-exporter wget -qO- http://127.0.0.1:9586/metrics`.
 
 ## Configuration
 
-### Environment Variables
-
-The exporter can be configured using environment variables or configuration files:
+The exporter is configured with environment variables:
 
 | Variable | Default | Description |
-|----------|---------|-------------|
-| `WIREGUARD_INTERFACE` | (empty - all) | Specific interface to monitor, or empty for all |
-| `WIREGUARD_DOCKER_CONTAINER` | (empty) | Docker container name if WireGuard runs in a container |
-| `LISTEN_PORT` | `9586` | HTTP server port |
-| `LISTEN_ADDRESS` | `0.0.0.0` | HTTP server bind address |
-| `METRICS_PREFIX` | `wireguard` | Prometheus metrics prefix |
-| `MAX_CONNECTIONS` | `10` | Maximum concurrent HTTP connections |
-| `TIMEOUT` | `30` | Request timeout in seconds |
+|---|---|---|
+| `LISTEN_ADDRESS` | `0.0.0.0` | HTTP bind address inside the container |
+| `LISTEN_PORT` | `9586` | HTTP port inside the container |
+| `WIREGUARD_INTERFACE` | empty | Limit collection to one interface; empty collects all |
+| `WIREGUARD_DOCKER_CONTAINER` | empty | Container to query through the Docker API; leave empty in the other modes |
+| `DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker Engine API endpoint: `unix://`, `tcp://`, `http://` or `https://` |
+| `METRICS_PREFIX` | `wireguard` | Prefix of the metric names |
+| `TIMEOUT` | `30` | Collection timeout in seconds |
 
-### Configuration Files
+`compose.container.yaml` publishes `LISTEN_PORT` as the host port and keeps `9586` inside the container. `DOCKER_HOST` can point to a socket proxy that permits the `/version` request and creating, starting and inspecting exec instances. TLS client certificates are not supported.
 
-1. **`config.sh`**: Shell configuration file (sourced by scripts)
-2. **`wireguard-exporter.conf`**: Systemd environment file
+## Endpoints
 
-Example configuration to monitor a specific interface:
-```bash
-# In config.sh or wireguard-exporter.conf
-WIREGUARD_INTERFACE=wg0
-LISTEN_PORT=9586
-```
+| Path | Description |
+|---|---|
+| `/metrics` | Prometheus metrics; HTTP 500 if collection fails |
+| `/health` | `200 OK` if WireGuard data can be collected, otherwise HTTP 503 |
+| `/` | Landing page |
 
-### Monitoring WireGuard in Docker Containers
-
-If WireGuard is running inside a Docker container, you can monitor it from the host by specifying the container name:
-
-```bash
-# Set the container name
-export WIREGUARD_DOCKER_CONTAINER=wireguard
-
-# Test connectivity
-sudo -E ./wireguard-exporter.sh test
-
-# Start the exporter (runs on host, monitors container)
-./http-server.sh start
-```
-
-If you use `sudo`, include `-E` so exported variables like `WIREGUARD_DOCKER_CONTAINER` are preserved.
-
-**How it works:**
-- The exporter uses `docker exec <container> wg show` instead of `wg show`
-- No need to install the exporter inside the container
-- Exporter runs on the host with access to Docker socket
-- Requires Docker to be installed on the host
-
-**Configuration example:**
-```bash
-# In config.sh
-export WIREGUARD_DOCKER_CONTAINER="wireguard"  # Your container name
-export WIREGUARD_INTERFACE="wg0"               # Optional: specific interface
-```
-
-**Requirements:**
-- Docker installed on the host
-- Container must be running
-- `wg` command available in the container
-- User running exporter must have Docker permissions
-- If running as systemd user `wireguard-exporter`, add it to the `docker` group
-
-**Finding your container name:**
-```bash
-# List running containers
-docker ps --format '{{.Names}}'
-
-# Test if wg is available in container
-docker exec <container-name> wg show
-```
+The endpoints have no authentication. Limit access to them with your network or firewall settings.
 
 ## Metrics
 
-The exporter provides comprehensive WireGuard VPN metrics:
+| Metric | Type | Description |
+|---|---|---|
+| `wireguard_version_info` | gauge | Version of the queried `wg` command, in the `version` label |
+| `wireguard_interfaces_total` | gauge | Number of WireGuard interfaces |
+| `wireguard_interface_up` | gauge | `1` if the interface exists, `0` if the selected interface is missing |
+| `wireguard_interface_listen_port` | gauge | Listen port |
+| `wireguard_interface_peers` | gauge | Number of configured peers |
+| `wireguard_peer_connected` | gauge | `1` if the latest handshake is less than 180 seconds old |
+| `wireguard_peer_latest_handshake_seconds` | gauge | UNIX timestamp of the latest handshake, `0` if none |
+| `wireguard_peer_receive_bytes_total` | counter | Bytes received from the peer |
+| `wireguard_peer_transmit_bytes_total` | counter | Bytes sent to the peer |
+| `wireguard_peer_persistent_keepalive_interval` | gauge | Keepalive interval in seconds, `0` if off |
+| `wireguard_peer_allowed_ips_count` | gauge | Number of allowed IP ranges |
 
-### Version Information
-- `wireguard_version_info{version="..."}` - WireGuard version information with label
+Interface metrics have an `interface` label. Peer metrics have `interface`, `public_key` (first eight characters) and `endpoint` labels. Private and preshared keys are never exported.
 
-### Interface Metrics
-- `wireguard_interfaces_total` - Total number of WireGuard interfaces
-- `wireguard_interface_up{interface="wg0"}` - Interface status (1=up, 0=down)
-- `wireguard_interface_listen_port{interface="wg0"}` - Interface listen port
-- `wireguard_interface_peers{interface="wg0"}` - Number of peers configured on interface
-
-### Peer Metrics
-- `wireguard_peer_connected{interface="wg0",public_key="abc12345",endpoint="1.2.3.4:51820"}` - Peer connection status (1=connected, 0=disconnected)
-  - Connected is defined as a handshake within the last 3 minutes (180 seconds)
-- `wireguard_peer_latest_handshake_seconds{interface="wg0",public_key="abc12345",endpoint="1.2.3.4:51820"}` - UNIX timestamp of the last handshake (gauge)
-- `wireguard_peer_receive_bytes_total{interface="wg0",public_key="abc12345",endpoint="1.2.3.4:51820"}` - Total bytes received from peer (counter)
-- `wireguard_peer_transmit_bytes_total{interface="wg0",public_key="abc12345",endpoint="1.2.3.4:51820"}` - Total bytes transmitted to peer (counter)
-- `wireguard_peer_persistent_keepalive_interval{interface="wg0",public_key="abc12345",endpoint="1.2.3.4:51820"}` - Persistent keepalive interval in seconds
-- `wireguard_peer_allowed_ips_count{interface="wg0",public_key="abc12345",endpoint="1.2.3.4:51820"}` - Number of allowed IP ranges for peer
-
-**Note**: The `public_key` label shows the first 8 characters of the peer's public key for readability and security.
-
-## Usage Examples
-
-### Manual Testing
-
-```bash
-# Test WireGuard configuration
-sudo ./wireguard-exporter.sh test
-
-# Collect metrics once
-sudo ./wireguard-exporter.sh collect
-
-# Start HTTP server manually
-sudo ./http-server.sh start
-
-# Test HTTP endpoints
-curl http://localhost:9586/metrics
-curl http://localhost:9586/health
-curl http://localhost:9586/
-```
-
-**Monitoring WireGuard in Docker Container:**
-
-```bash
-# Set container name
-export WIREGUARD_DOCKER_CONTAINER=wireguard
-
-# Test (no sudo needed if your user is in docker group)
-./wireguard-exporter.sh test
-
-# Collect metrics from container
-./wireguard-exporter.sh collect
-
-# Start HTTP server
-./http-server.sh start
-```
-
-### Prometheus Configuration
-
-Add a job to your `prometheus.yml`:
+## Prometheus configuration
 
 ```yaml
 scrape_configs:
-  # Single instance
-  - job_name: 'wireguard-exporter'
+  - job_name: wireguard-exporter
     static_configs:
-      - targets: ['localhost:9586']
+      - targets: ["localhost:9586"]
     scrape_interval: 30s
-    metrics_path: /metrics
-    
-  # Multiple instances with labels
-  - job_name: 'wireguard-servers'
-    static_configs:
-      - targets: ['vpn1.example.com:9586', 'vpn2.example.com:9586']
-        labels:
-          environment: 'production'
-          datacenter: 'dc1'
-      - targets: ['vpn-staging.example.com:9586']
-        labels:
-          environment: 'staging'
-    scrape_interval: 30s
-    metrics_path: /metrics
 ```
 
-## Grafana Dashboard
-
-A pre-built Grafana dashboard is included in `grafana-dashboard.json` with panels for:
-
-- **Interface Status**: Real-time up/down status
-- **Total Peers**: Number of configured peers
-- **Listen Port**: Interface configuration
-- **Time Since Last Handshake**: Connection freshness with color thresholds
-- **Peer Traffic Rate**: Real-time bandwidth usage per peer (upload/download)
-- **Peer Traffic Total**: Cumulative data transferred
-- **Peer Details Table**: Comprehensive peer information with endpoints, allowed IPs, and statistics
-
-### Import Dashboard
-
-1. Open Grafana web interface
-2. Go to **Dashboards** → **Import**
-3. Upload `grafana-dashboard.json` or paste its contents
-4. Select your Prometheus datasource
-5. Click **Import**
-
-The dashboard includes template variables for filtering by:
-- **Instance**: Select specific exporter instances
-- **Interface**: Filter by WireGuard interface (wg0, wg1, etc.)
-- **Peer**: View specific peers or all
-
-### Example Grafana Queries
+A complete example is available in [prometheus-config-example.yml](prometheus-config-example.yml). Useful queries:
 
 ```promql
-# Active WireGuard peers
+# Connected peers
 sum(wireguard_peer_connected)
 
-# Peer bandwidth (bytes/sec)
-rate(wireguard_peer_transmit_bytes_total[5m])
+# Traffic per peer in bytes per second
 rate(wireguard_peer_receive_bytes_total[5m])
+rate(wireguard_peer_transmit_bytes_total[5m])
 
-# Time since last handshake
-time() - wireguard_peer_latest_handshake_seconds
-
-# Peers with stale handshakes (> 5 minutes)
-(time() - wireguard_peer_latest_handshake_seconds) > 300
-
-# Total data transferred per interface
-sum by (interface) (wireguard_peer_transmit_bytes_total)
-sum by (interface) (wireguard_peer_receive_bytes_total)
-
-# Peer connection status
-wireguard_peer_connected{interface="wg0"}
+# Seconds since the latest handshake
+time() - (wireguard_peer_latest_handshake_seconds > 0)
 ```
+
+## Grafana dashboard
+
+Import [grafana-dashboard.json](grafana-dashboard.json) into Grafana and select your Prometheus datasource. It filters by instance and interface and shows interface status, handshakes and traffic per peer.
 
 ## Troubleshooting
 
-### Common Issues
+- **`Operation not permitted`:** Host and network namespace modes need `NET_ADMIN`.
+- **No interfaces in host mode:** Check that the exporter uses the host network and that `wg show` lists the interface on the host. Userspace implementations such as `wireguard-go` are not visible to the container.
+- **`No such container`:** Check the name with `docker ps --format '{{.Names}}'`.
+- **Socket permission denied:** Run the exporter as root (the image default). With rootless Docker or user namespace remapping, mount the socket your daemon actually uses and check its permissions.
+- **No interfaces with wg-easy:** Interfaces created with AmneziaWG (`awg`) are not supported.
+- **`operation not permitted` when the container starts:** Some installations, such as Docker from the Snap Store, cannot start containers with `no-new-privileges`. Remove that option if you added it.
 
-1. **Permission Denied**:
-   - Ensure scripts are executable: `chmod +x *.sh`
-   - WireGuard stats require root or CAP_NET_ADMIN capability
-   - Run with sudo: `sudo ./wireguard-exporter.sh test`
+## Upgrading from 1.x
 
-2. **Cannot Execute 'wg show'**:
-   - Install wireguard-tools: `sudo apt-get install wireguard-tools` (Ubuntu/Debian)
-   - Verify WireGuard is installed: `wg --version`
-   - Check user has proper permissions
+Version 2.0.0 replaces the bash scripts and the systemd service with the container image. Stop and disable the old service first, because both use port `9586`:
 
-3. **No Interfaces Found**:
-   - Verify WireGuard interfaces are up: `sudo wg show`
-   - Check interface configuration: `sudo wg show all`
-   - Ensure WireGuard service is running: `systemctl status wg-quick@wg0`
+```bash
+sudo systemctl disable --now wireguard-exporter
+```
 
-4. **Port Already in Use**:
-   - Change `LISTEN_PORT` in configuration
-   - Check for other services: `netstat -tlnp | grep 9586`
-
-5. **Missing Dependencies**:
-   ```bash
-   # Install socat (Ubuntu/Debian)
-   sudo apt-get install socat wireguard-tools
-   
-   # Install socat (CentOS/RHEL)
-   sudo yum install socat wireguard-tools
-   ```
-
-6. **Docker Container Issues**:
-   - **Container not found**: Verify container name with `docker ps --format '{{.Names}}'`
-   - **Permission denied**: Add your user to docker group: `sudo usermod -aG docker $USER`
-  - **Systemd service cannot access container**: Add `wireguard-exporter` user to docker group: `sudo usermod -aG docker wireguard-exporter`
-   - **wg command not in container**: Ensure wireguard-tools is installed in the container
-   - **Cannot connect to Docker daemon**: Check Docker service: `sudo systemctl status docker`
-  - **Exporter says "Host mode" after setting container var**: run with `sudo -E` or pass the variable inline with sudo
-   
-   ```bash
-   # Debug Docker container
-   docker ps | grep wireguard
-   docker exec <container> wg show
-   docker exec <container> which wg
-   
-   # Check exporter can access container
-  sudo -E ./wireguard-exporter.sh test
-  WIREGUARD_DOCKER_CONTAINER=<container> sudo ./wireguard-exporter.sh test
-
-  # If using systemd service user
-  sudo usermod -aG docker wireguard-exporter
-  sudo systemctl restart wireguard-exporter
-   ```
-
-### Logging
-
-- Service logs: `journalctl -u wireguard-exporter -f`
-- Manual logs: Scripts output to stderr
-
-### Security Considerations
-
-The exporter requires CAP_NET_ADMIN capability to read WireGuard statistics. The systemd service is configured to run with minimal privileges:
-- Uses a dedicated user account
-- Drops all capabilities except CAP_NET_ADMIN
-- Restricts filesystem access
-- Runs in a protected system environment
+Metric names are unchanged. See the [CHANGELOG](CHANGELOG.md) for other differences.
 
 ## Development
 
-### Testing
+The exporter uses only the Go standard library. With Go 1.27 or later:
 
 ```bash
-# Run basic tests
-sudo ./wireguard-exporter.sh test
-sudo ./http-server.sh test
-
-# Test with specific interface
-WIREGUARD_INTERFACE=wg0 sudo ./wireguard-exporter.sh test
-
-# Test metrics collection
-sudo ./wireguard-exporter.sh collect | head -50
+go test ./...
+go vet ./...
+docker build -t prometheus-wireguard-exporter:local .
 ```
 
-### Contributing
+The image build also runs the tests. GitHub Actions runs formatting checks, tests, vet and an image build for pushes to `main` and for pull requests.
 
-1. Fork the repository
-2. Create a feature branch
-3. Test thoroughly
-4. Submit a pull request
+## Versioning and releases
 
-### License
+The project follows [Semantic Versioning](https://semver.org/) and keeps a [CHANGELOG](CHANGELOG.md). To release:
 
-This project is licensed under the BSD 2-Clause License - see the [LICENSE](LICENSE) file for details.
+1. Add a new `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md` describing the changes, and add its link at the bottom.
+2. Commit and push to `main`.
+3. Tag and push: `git tag X.Y.Z && git push origin X.Y.Z`.
 
-## Support
+The tag push triggers [build-image.yml](.github/workflows/build-image.yml), which publishes `X.Y.Z`, `X.Y`, `X` and `latest`. [cleanup-images.yml](.github/workflows/cleanup-images.yml) runs weekly and can be started manually with an optional dry run.
 
-- GitHub Issues: [https://github.com/itefixnet/prometheus-wireguard-exporter/issues](https://github.com/itefixnet/prometheus-wireguard-exporter/issues)
-- Documentation: This README and inline script comments
+## License
 
-## Alternatives
-
-This exporter focuses on simplicity and minimal dependencies. For more advanced features, consider:
-- [prometheus_wireguard_exporter](https://github.com/MindFlavor/prometheus_wireguard_exporter) (Rust-based)
-- [wireguard-exporter](https://github.com/mdlayher/wireguard_exporter) (Go-based)
-- Custom telegraf configurations
-
-## Credits
-
-Inspired by the [prometheus-dovecot-exporter](https://github.com/itefixnet/prometheus-dovecot-exporter) project.
-
-## Related Projects
-
-- [prometheus-dovecot-exporter](https://github.com/itefixnet/prometheus-dovecot-exporter) - Dovecot mail server exporter
-- [prometheus-postfix-exporter](https://github.com/itefixnet/prometheus-postfix-exporter) - Postfix mail server exporter
-- [prometheus-apache2-exporter](https://github.com/itefixnet/prometheus-apache2-exporter) - Apache HTTP server exporter
-
-## Architecture
-
-The exporter uses the `wg show` command to collect WireGuard statistics:
-- Discovers all WireGuard interfaces automatically (or monitors specific ones)
-- Parses `wg show dump` output for efficient data collection
-- Exposes metrics via HTTP using socat
-- Provides health check endpoint for monitoring
-- Uses minimal system resources
-
-## Metric Labels
-
-Each peer metric includes labels for filtering and grouping:
-- `interface`: WireGuard interface name (e.g., `wg0`)
-- `public_key`: First 8 characters of peer's public key (e.g., `abc12345`)
-- `endpoint`: Peer's endpoint address (e.g., `1.2.3.4:51820` or `(none)` if not established)
-
-This labeling allows you to:
-- Monitor specific peers across multiple servers
-- Track bandwidth per peer
-- Alert on disconnected peers
-- Analyze traffic patterns by endpoint
+This project is licensed under the BSD 2-Clause License; see [LICENSE](LICENSE).
