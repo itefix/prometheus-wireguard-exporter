@@ -25,6 +25,7 @@ type exporter struct {
 	metricsPrefix string
 	timeout       time.Duration
 	now           func() time.Time
+	names         *peerNames
 }
 
 type wireGuardInterface struct {
@@ -36,6 +37,7 @@ type wireGuardInterface struct {
 
 type wireGuardPeer struct {
 	publicKey            string
+	name                 string
 	endpoint             string
 	allowedIPsCount      int
 	latestHandshake      int64
@@ -193,7 +195,12 @@ func (e *exporter) renderMetrics(interfaces []wireGuardInterface, version string
 		header(metric.name, metric.help, metric.metricType)
 		for _, iface := range interfaces {
 			for _, peer := range iface.peers {
-				labels := []label{{"interface", iface.name}, {"public_key", shortKey(peer.publicKey)}, {"endpoint", peer.endpoint}}
+				labels := []label{
+					{"interface", iface.name},
+					{"public_key", shortKey(peer.publicKey)},
+					{"peer_name", peerName(peer)},
+					{"endpoint", peer.endpoint},
+				}
 				writeSample(&out, prefix+metric.name, labels, metric.value(peer, now))
 			}
 		}
@@ -244,6 +251,27 @@ func boolValue(b bool) string {
 	return "0"
 }
 
+// peerName is the readable name of a peer, or its short key if it has none.
+func peerName(peer wireGuardPeer) string {
+	if peer.name != "" {
+		return peer.name
+	}
+	return shortKey(peer.publicKey)
+}
+
+// addPeerNames sets the names of the peers that are known by one of the sources.
+func (e *exporter) addPeerNames(ctx context.Context, interfaces []wireGuardInterface) {
+	if e.names == nil {
+		return
+	}
+	names := e.names.resolve(ctx, interfaces)
+	for _, iface := range interfaces {
+		for i := range iface.peers {
+			iface.peers[i].name = names[iface.peers[i].publicKey]
+		}
+	}
+}
+
 func shortKey(key string) string {
 	if len(key) > 8 {
 		return key[:8]
@@ -286,6 +314,7 @@ func (e *exporter) serveMetrics(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to collect WireGuard metrics: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	e.addPeerNames(ctx, interfaces)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(e.renderMetrics(interfaces, version)))
 }

@@ -12,6 +12,7 @@ services:
     environment:
       WIREGUARD_DOCKER_CONTAINER: ${WIREGUARD_DOCKER_CONTAINER:?Set WIREGUARD_DOCKER_CONTAINER to the target container name}
       WIREGUARD_INTERFACE: ${WIREGUARD_INTERFACE:-}
+      PEER_NAMES_FROM_CONTAINER: ${PEER_NAMES_FROM_CONTAINER:-true}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped

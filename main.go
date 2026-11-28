@@ -22,6 +22,9 @@ type config struct {
 	dockerHost    string
 	metricsPrefix string
 	timeout       time.Duration
+
+	peerNamesFile          string
+	peerNamesFromContainer bool
 }
 
 func loadConfig() (config, error) {
@@ -32,6 +35,19 @@ func loadConfig() (config, error) {
 		containerName: os.Getenv("WIREGUARD_DOCKER_CONTAINER"),
 		dockerHost:    envOrDefault("DOCKER_HOST", "unix:///var/run/docker.sock"),
 		metricsPrefix: envOrDefault("METRICS_PREFIX", "wireguard"),
+		peerNamesFile: os.Getenv("PEER_NAMES_FILE"),
+	}
+
+	fromContainer, err := strconv.ParseBool(envOrDefault("PEER_NAMES_FROM_CONTAINER", "true"))
+	if err != nil {
+		return config{}, fmt.Errorf("PEER_NAMES_FROM_CONTAINER must be true or false")
+	}
+	cfg.peerNamesFromContainer = fromContainer
+	// A broken file is reported at startup; later changes are read on each scrape.
+	if cfg.peerNamesFile != "" {
+		if _, err := readPeerNamesFile(cfg.peerNamesFile); err != nil {
+			return config{}, fmt.Errorf("PEER_NAMES_FILE %s: %w", cfg.peerNamesFile, err)
+		}
 	}
 
 	port, err := strconv.Atoi(cfg.listenPort)
@@ -66,13 +82,19 @@ func main() {
 	}
 
 	var runner commandRunner = localRunner{}
+	names := &peerNames{file: cfg.peerNamesFile, logf: log.Printf}
 	if cfg.containerName != "" {
-		runner, err = newDockerRunner(cfg.dockerHost, cfg.containerName)
+		docker, err := newDockerRunner(cfg.dockerHost, cfg.containerName)
 		if err != nil {
 			log.Fatalf("configure Docker container monitoring: %v", err)
 		}
+		runner = docker
+		if cfg.peerNamesFromContainer {
+			names.container = docker
+		}
 	}
 	exporter := newExporter(runner, cfg.interfaceName, cfg.metricsPrefix, cfg.timeout)
+	exporter.names = names
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/metrics", exporter.serveMetrics)

@@ -11,6 +11,7 @@ A lightweight Prometheus exporter for WireGuard interface and peer statistics, w
 - Interface status, listen port and peer count
 - Per-peer connection status, latest handshake, transferred bytes, keepalive interval and allowed IP count
 - Monitors all WireGuard interfaces or a selected one
+- Readable peer names, taken from wg-easy or from a names file
 - Three deployment modes: host, container through the Docker socket, container through its network namespace
 - Small Alpine-based image with a single static binary and `wg`
 - Includes an example Prometheus configuration and a Grafana dashboard
@@ -131,9 +132,40 @@ The exporter is configured with environment variables:
 | `WIREGUARD_DOCKER_CONTAINER` | empty | Container to query through the Docker API; leave empty in the other modes |
 | `DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker Engine API endpoint: `unix://`, `tcp://`, `http://` or `https://` |
 | `METRICS_PREFIX` | `wireguard` | Prefix of the metric names |
+| `PEER_NAMES_FILE` | empty | File inside the container that maps public keys to names |
+| `PEER_NAMES_FROM_CONTAINER` | `true` | In Docker socket mode, read client names from the WireGuard configuration in the target container |
 | `TIMEOUT` | `30` | Collection timeout in seconds |
 
 `compose.container.yaml` publishes `LISTEN_PORT` as the host port and keeps `9586` inside the container. `DOCKER_HOST` can point to a socket proxy that permits the `/version` request and creating, starting and inspecting exec instances. TLS client certificates are not supported.
+
+## Peer names
+
+Peer metrics carry a `peer_name` label. A peer without a known name gets its short public key.
+
+**wg-easy, Docker socket mode:** names are read automatically. The exporter runs `grep` in the target container on `/etc/wireguard/<interface>.conf` and reads only the `# Client:` comments and `PublicKey` lines, never private or preshared keys. Set `PEER_NAMES_FROM_CONTAINER=false` to turn this off.
+
+**Names file, every mode:** write one public key and name per line:
+
+```text
+# <public key> <name>
+6Zr0mXoJ2p8aVbq3nN1cQmJk4tYw9sLd5eHf7gUiRkA= office-router
+```
+
+`wg show <interface> public-key` prints the public key of a host. Mount the directory that holds the file and point `PEER_NAMES_FILE` to it:
+
+```bash
+docker run -d \
+  --name wireguard-exporter \
+  --restart unless-stopped \
+  --network host \
+  --cap-drop ALL --cap-add NET_ADMIN \
+  --read-only \
+  -v "$PWD/names:/etc/wireguard-exporter:ro" \
+  -e PEER_NAMES_FILE=/etc/wireguard-exporter/peer-names \
+  ghcr.io/itefix/prometheus-wireguard-exporter:latest
+```
+
+Changes to the file apply at the next scrape. The exporter does not start if the file is missing or invalid. Mount the directory rather than the file, because editors that replace a file leave a single-file mount pointing to the old one. Names in the file take precedence over names from the container.
 
 ## Endpoints
 
@@ -161,7 +193,7 @@ The endpoints have no authentication. Limit access to them with your network or 
 | `wireguard_peer_persistent_keepalive_interval` | gauge | Keepalive interval in seconds, `0` if off |
 | `wireguard_peer_allowed_ips_count` | gauge | Number of allowed IP ranges |
 
-Interface metrics have an `interface` label. Peer metrics have `interface`, `public_key` (first eight characters) and `endpoint` labels. Private and preshared keys are never exported.
+Interface metrics have an `interface` label. Peer metrics have `interface`, `public_key` (first eight characters), `peer_name` and `endpoint` labels. Private and preshared keys are never exported.
 
 ## Prometheus configuration
 
@@ -189,7 +221,7 @@ time() - (wireguard_peer_latest_handshake_seconds > 0)
 
 ## Grafana dashboard
 
-Import [grafana-dashboard.json](grafana-dashboard.json) into Grafana and select your Prometheus datasource. It filters by instance and interface and shows interface status, handshakes and traffic per peer.
+Import [grafana-dashboard.json](grafana-dashboard.json) into Grafana and select your Prometheus datasource. It filters by instance and interface and shows interface status, handshake age and traffic per peer. Peer names require exporter 2.1.0 or later.
 
 ## Troubleshooting
 

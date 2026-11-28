@@ -49,9 +49,9 @@ func TestCollectAndRenderMetrics(t *testing.T) {
 		`wireguard_version_info{version="v1.0.20210914"} 1`,
 		`wireguard_interfaces_total 1`,
 		`wireguard_interface_up{interface="wg0"} 1`,
-		`wireguard_peer_connected{interface="wg0",public_key="abcdefgh",endpoint="(none)"} 1`,
-		`wireguard_peer_receive_bytes_total{interface="wg0",public_key="abcdefgh",endpoint="(none)"} 42`,
-		`wireguard_peer_allowed_ips_count{interface="wg0",public_key="abcdefgh",endpoint="(none)"} 2`,
+		`wireguard_peer_connected{interface="wg0",public_key="abcdefgh",peer_name="abcdefgh",endpoint="(none)"} 1`,
+		`wireguard_peer_receive_bytes_total{interface="wg0",public_key="abcdefgh",peer_name="abcdefgh",endpoint="(none)"} 42`,
+		`wireguard_peer_allowed_ips_count{interface="wg0",public_key="abcdefgh",peer_name="abcdefgh",endpoint="(none)"} 2`,
 	} {
 		if !strings.Contains(metrics, expected) {
 			t.Errorf("metrics do not include %q", expected)

@@ -60,7 +60,17 @@ func newDockerRunner(host, container string) (*dockerRunner, error) {
 	return runner, nil
 }
 
-func (d *dockerRunner) run(ctx context.Context, command ...string) (string, error) {
+func (d *dockerRunner) run(ctx context.Context, args ...string) (string, error) {
+	return d.exec(ctx, append([]string{"wg"}, args...)...)
+}
+
+// grep returns the lines of a file in the container that match pattern.
+func (d *dockerRunner) grep(ctx context.Context, pattern, path string) (string, error) {
+	return d.exec(ctx, "grep", "-E", "-e", pattern, "--", path)
+}
+
+// exec runs a command in the container and returns its standard output.
+func (d *dockerRunner) exec(ctx context.Context, command ...string) (string, error) {
 	createBody, err := json.Marshal(struct {
 		AttachStdout bool     `json:"AttachStdout"`
 		AttachStderr bool     `json:"AttachStderr"`
@@ -69,7 +79,7 @@ func (d *dockerRunner) run(ctx context.Context, command ...string) (string, erro
 	}{
 		AttachStdout: true,
 		AttachStderr: true,
-		Cmd:          append([]string{"wg"}, command...),
+		Cmd:          command,
 	})
 	if err != nil {
 		return "", err
@@ -89,15 +99,15 @@ func (d *dockerRunner) run(ctx context.Context, command ...string) (string, erro
 	startPath := d.versionedPath(fmt.Sprintf("/exec/%s/start", url.PathEscape(created.ID)))
 	response, err := d.requestStream(ctx, http.MethodPost, startPath, startBody)
 	if err != nil {
-		return "", fmt.Errorf("execute wg command in container %q: %w", d.container, err)
+		return "", fmt.Errorf("execute %s in container %q: %w", command[0], d.container, err)
 	}
 	stdout, stderr, err := demultiplex(response)
 	if err != nil {
-		return "", fmt.Errorf("read wg output from container %q: %w", d.container, err)
+		return "", fmt.Errorf("read %s output from container %q: %w", command[0], d.container, err)
 	}
 	exitCode, err := d.waitForExit(ctx, created.ID)
 	if err != nil {
-		return "", fmt.Errorf("inspect wg command in container %q: %w", d.container, err)
+		return "", fmt.Errorf("inspect %s command in container %q: %w", command[0], d.container, err)
 	}
 	if exitCode != 0 {
 		// Only stderr is reported: stdout of "wg show dump" contains private keys.
@@ -106,7 +116,7 @@ func (d *dockerRunner) run(ctx context.Context, command ...string) (string, erro
 		if detail == "" && (exitCode == 126 || exitCode == 127) {
 			detail = strings.TrimSpace(stdout)
 		}
-		return "", fmt.Errorf("wg command exited with status %d in container %q: %s", exitCode, d.container, detail)
+		return "", fmt.Errorf("%s command exited with status %d in container %q: %s", command[0], exitCode, d.container, detail)
 	}
 	return stdout, nil
 }

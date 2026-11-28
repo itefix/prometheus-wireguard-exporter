@@ -54,12 +54,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Server"
+              "options": "Instance"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 120
+                "value": 160
               }
             ]
           },
@@ -140,14 +140,14 @@
         ]
       },
       "gridPos": {
-        "h": 6,
+        "h": 8,
         "w": 24,
         "x": 0,
         "y": 0
       },
       "id": 1,
       "options": {
-        "cellHeight": "lg",
+        "cellHeight": "sm",
         "footer": {
           "countRows": false,
           "fields": "",
@@ -156,7 +156,13 @@
           ],
           "show": false
         },
-        "showHeader": true
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Instance",
+            "desc": false
+          }
+        ]
       },
       "pluginVersion": "10.0.0",
       "targets": [
@@ -167,7 +173,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "wireguard_interface_up{instance=~\"$instance\", interface=~\"$interface\"}",
+          "expr": "max by (instance, interface) (wireguard_interface_up{instance=~\"$instance\", interface=~\"$interface\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
@@ -181,7 +187,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "wireguard_interface_peers{instance=~\"$instance\", interface=~\"$interface\"}",
+          "expr": "max by (instance, interface) (wireguard_interface_peers{instance=~\"$instance\", interface=~\"$interface\"})",
           "format": "table",
           "hide": false,
           "instant": true,
@@ -196,7 +202,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "wireguard_interface_listen_port{instance=~\"$instance\", interface=~\"$interface\"}",
+          "expr": "max by (instance, interface) (wireguard_interface_listen_port{instance=~\"$instance\", interface=~\"$interface\"})",
           "format": "table",
           "hide": false,
           "instant": true,
@@ -212,61 +218,25 @@
           "options": {}
         },
         {
-          "id": "groupBy",
-          "options": {
-            "fields": {
-              "Value #A": {
-                "aggregations": [
-                  "lastNotNull"
-                ],
-                "operation": "aggregate"
-              },
-              "Value #B": {
-                "aggregations": [
-                  "lastNotNull"
-                ],
-                "operation": "aggregate"
-              },
-              "Value #C": {
-                "aggregations": [
-                  "lastNotNull"
-                ],
-                "operation": "aggregate"
-              },
-              "interface": {
-                "aggregations": [],
-                "operation": "groupby"
-              },
-              "server_name": {
-                "aggregations": [],
-                "operation": "groupby"
-              }
-            }
-          }
-        },
-        {
           "id": "organize",
           "options": {
             "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "instance": true,
-              "job": true
+              "Time": true
             },
             "includeByName": {},
             "indexByName": {
-              "server_name": 0,
+              "instance": 0,
               "interface": 1,
-              "Value #A (lastNotNull)": 2,
-              "Value #B (lastNotNull)": 3,
-              "Value #C (lastNotNull)": 4
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4
             },
             "renameByName": {
-              "Value #A (lastNotNull)": "Status",
-              "Value #B (lastNotNull)": "Peers",
-              "Value #C (lastNotNull)": "Port",
+              "instance": "Instance",
               "interface": "Interface",
-              "server_name": "Server"
+              "Value #A": "Status",
+              "Value #B": "Peers",
+              "Value #C": "Port"
             }
           }
         }
@@ -331,7 +301,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 14
+        "y": 16
       },
       "id": 5,
       "options": {
@@ -358,7 +328,7 @@
           },
           "editorMode": "code",
           "expr": "irate(wireguard_peer_receive_bytes_total{instance=~\"$instance\", interface=~\"$interface\"}[5m])",
-          "legendFormat": "{{public_key}}",
+          "legendFormat": "{{instance}} → {{peer_name}}",
           "range": true,
           "refId": "A"
         }
@@ -424,7 +394,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 8
       },
       "id": 8,
       "options": {
@@ -451,7 +421,7 @@
           },
           "editorMode": "code",
           "expr": "irate(wireguard_peer_transmit_bytes_total{instance=~\"$instance\", interface=~\"$interface\"}[5m])",
-          "legendFormat": "{{public_key}}",
+          "legendFormat": "{{instance}} → {{peer_name}}",
           "range": true,
           "refId": "A"
         }
@@ -517,7 +487,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 14
+        "y": 16
       },
       "id": 6,
       "options": {
@@ -543,7 +513,7 @@
           },
           "editorMode": "code",
           "expr": "wireguard_peer_receive_bytes_total{instance=~\"$instance\", interface=~\"$interface\"}",
-          "legendFormat": "{{public_key}}",
+          "legendFormat": "{{instance}} → {{peer_name}}",
           "range": true,
           "refId": "A"
         }
@@ -609,7 +579,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 8
       },
       "id": 9,
       "options": {
@@ -635,7 +605,7 @@
           },
           "editorMode": "code",
           "expr": "wireguard_peer_transmit_bytes_total{instance=~\"$instance\", interface=~\"$interface\"}",
-          "legendFormat": "{{public_key}}",
+          "legendFormat": "{{instance}} → {{peer_name}}",
           "range": true,
           "refId": "A"
         }
@@ -675,12 +645,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Server"
+              "options": "Instance"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 120
+                "value": 160
               }
             ]
           },
@@ -704,7 +674,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "dateTimeFromNow"
+                "value": "dtdurations"
               },
               {
                 "id": "custom.cellOptions",
@@ -718,19 +688,35 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "red",
+                      "color": "green",
                       "value": null
                     },
                     {
-                      "color": "yellow",
-                      "value": 1
+                      "color": "orange",
+                      "value": 180
                     },
                     {
-                      "color": "green",
-                      "value": 120
+                      "color": "red",
+                      "value": 600
                     }
                   ]
                 }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null+nan",
+                      "result": {
+                        "text": "Never",
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -761,10 +747,10 @@
         ]
       },
       "gridPos": {
-        "h": 8,
+        "h": 16,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 24
       },
       "id": 7,
       "options": {
@@ -778,7 +764,12 @@
           "show": false
         },
         "showHeader": true,
-        "sortBy": []
+        "sortBy": [
+          {
+            "displayName": "Instance",
+            "desc": false
+          }
+        ]
       },
       "pluginVersion": "10.0.0",
       "targets": [
@@ -789,7 +780,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "wireguard_peer_latest_handshake_seconds{instance=~\"$instance\", interface=~\"$interface\"} * 1000",
+          "expr": "max by (instance, interface, peer_name, public_key, endpoint) (time() - (wireguard_peer_latest_handshake_seconds{instance=~\"$instance\", interface=~\"$interface\"} > 0))",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
@@ -803,7 +794,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "wireguard_peer_receive_bytes_total{instance=~\"$instance\", interface=~\"$interface\"}",
+          "expr": "max by (instance, interface, peer_name, public_key, endpoint) (wireguard_peer_receive_bytes_total{instance=~\"$instance\", interface=~\"$interface\"})",
           "format": "table",
           "hide": false,
           "instant": true,
@@ -818,7 +809,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "wireguard_peer_transmit_bytes_total{instance=~\"$instance\", interface=~\"$interface\"}",
+          "expr": "max by (instance, interface, peer_name, public_key, endpoint) (wireguard_peer_transmit_bytes_total{instance=~\"$instance\", interface=~\"$interface\"})",
           "format": "table",
           "hide": false,
           "instant": true,
@@ -834,65 +825,31 @@
           "options": {}
         },
         {
-          "id": "groupBy",
-          "options": {
-            "fields": {
-              "Value #A": {
-                "aggregations": [
-                  "lastNotNull"
-                ],
-                "operation": "aggregate"
-              },
-              "Value #B": {
-                "aggregations": [
-                  "lastNotNull"
-                ],
-                "operation": "aggregate"
-              },
-              "Value #C": {
-                "aggregations": [
-                  "lastNotNull"
-                ],
-                "operation": "aggregate"
-              },
-              "endpoint": {
-                "aggregations": [],
-                "operation": "groupby"
-              },
-              "interface": {
-                "aggregations": [],
-                "operation": "groupby"
-              },
-              "public_key": {
-                "aggregations": [],
-                "operation": "groupby"
-              },
-              "server_name": {
-                "aggregations": [],
-                "operation": "groupby"
-              }
-            }
-          }
-        },
-        {
           "id": "organize",
           "options": {
             "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "instance": true,
-              "job": true
+              "Time": true
             },
             "includeByName": {},
-            "indexByName": {},
+            "indexByName": {
+              "instance": 0,
+              "interface": 1,
+              "peer_name": 2,
+              "Value #A": 3,
+              "Value #B": 4,
+              "Value #C": 5,
+              "endpoint": 6,
+              "public_key": 7
+            },
             "renameByName": {
-              "Value #A (lastNotNull)": "Last Handshake",
-              "Value #B (lastNotNull)": "Received",
-              "Value #C (lastNotNull)": "Transmitted",
-              "endpoint": "Endpoint",
+              "instance": "Instance",
               "interface": "Interface",
+              "peer_name": "Peer",
               "public_key": "Public Key",
-              "server_name": "Server"
+              "endpoint": "Endpoint",
+              "Value #A": "Last Handshake",
+              "Value #B": "Received",
+              "Value #C": "Transmitted"
             }
           }
         }
@@ -992,6 +949,6 @@
   "timezone": "",
   "title": "WireGuard Exporter",
   "uid": "wireguard-exporter",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }
