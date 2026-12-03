@@ -1,4 +1,31 @@
 {
+  "__inputs": [],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "10.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    }
+  ],
   "annotations": {
     "list": [
       {
@@ -19,7 +46,18 @@
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "tags": [],
+      "targetBlank": true,
+      "title": "Exporter on GitHub",
+      "tooltip": "",
+      "type": "link",
+      "url": "https://github.com/itefix/prometheus-wireguard-exporter"
+    }
+  ],
   "liveNow": false,
   "panels": [
     {
@@ -164,7 +202,6 @@
           }
         ]
       },
-      "pluginVersion": "10.0.0",
       "targets": [
         {
           "datasource": {
@@ -241,7 +278,8 @@
           }
         }
       ],
-      "type": "table"
+      "type": "table",
+      "description": "Status, peer count and listen port of each WireGuard interface."
     },
     {
       "datasource": {
@@ -319,7 +357,6 @@
           "sort": "none"
         }
       },
-      "pluginVersion": "10.0.0",
       "targets": [
         {
           "datasource": {
@@ -334,7 +371,8 @@
         }
       ],
       "title": "Peer Traffic Rate - Received",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "Receive rate per peer (irate over 5m)."
     },
     {
       "datasource": {
@@ -412,7 +450,6 @@
           "sort": "none"
         }
       },
-      "pluginVersion": "10.0.0",
       "targets": [
         {
           "datasource": {
@@ -427,7 +464,8 @@
         }
       ],
       "title": "Peer Traffic Rate - Sent",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "Transmit rate per peer (irate over 5m)."
     },
     {
       "datasource": {
@@ -504,7 +542,6 @@
           "sort": "none"
         }
       },
-      "pluginVersion": "10.0.0",
       "targets": [
         {
           "datasource": {
@@ -519,7 +556,8 @@
         }
       ],
       "title": "Peer Traffic Total - Received",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "Cumulative bytes received per peer since the interface was created."
     },
     {
       "datasource": {
@@ -596,7 +634,6 @@
           "sort": "none"
         }
       },
-      "pluginVersion": "10.0.0",
       "targets": [
         {
           "datasource": {
@@ -611,7 +648,8 @@
         }
       ],
       "title": "Peer Traffic Total - Sent",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "Cumulative bytes sent per peer since the interface was created."
     },
     {
       "datasource": {
@@ -771,7 +809,6 @@
           }
         ]
       },
-      "pluginVersion": "10.0.0",
       "targets": [
         {
           "datasource": {
@@ -854,11 +891,12 @@
           }
         }
       ],
-      "type": "table"
+      "type": "table",
+      "description": "Time since latest handshake, and total traffic, per peer. Peer names require exporter 2.1.0 or later."
     }
   ],
   "refresh": "10s",
-  "schemaVersion": 38,
+  "schemaVersion": 39,
   "style": "dark",
   "tags": [
     "wireguard",
@@ -949,6 +987,7 @@
   "timezone": "",
   "title": "WireGuard Exporter",
   "uid": "wireguard-exporter",
-  "version": 2,
-  "weekStart": ""
+  "version": 1,
+  "weekStart": "",
+  "description": "WireGuard interface status, peer handshakes and traffic from prometheus-wireguard-exporter (https://github.com/itefix/prometheus-wireguard-exporter)."
 }
